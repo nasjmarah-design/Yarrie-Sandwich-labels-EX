@@ -160,6 +160,7 @@ a
                 <input id="crib-initials" type="text" maxlength="5" value="NM" placeholder="e.g. NM">
                 <label for="crib-prepared-by" style="display:block;margin-top:12px">Prepared by (allergen card)</label>
                 <input id="crib-prepared-by" type="text" value="Nas J Marah" placeholder="Print name">
+                <button type="button" id="change-preparer">CHANGE PREPARED BY</button>
                 <p class="hint">Printed on the allergen card; saved automatically. Reviewed by stays blank.</p>
                 <button type="button" id="generate-crib">DOWNLOAD CRIB ALLERGEN PDF</button>
                 <p id="crib-status" role="status">
@@ -5288,6 +5289,14 @@ restoringDraft=false;
 document.getElementById('made').addEventListener('change',saveDraft);
 document.getElementById('crib-initials').addEventListener('input',saveDraft);
 document.getElementById('crib-prepared-by').addEventListener('input',saveDraft);
+
+// Edit the preparer directly without changing the reviewed-by field.
+document.getElementById('change-preparer').addEventListener('click', () =>
+{
+    const field = document.getElementById('crib-prepared-by');
+    field.focus();
+    field.select();
+});
 window.addEventListener('pagehide',saveDraft);
 updateCount();
 
