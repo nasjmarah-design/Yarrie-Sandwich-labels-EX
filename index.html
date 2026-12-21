@@ -128,11 +128,15 @@ a
     font-size:14px;
 }
 
+#sticker-grid {display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:12px 0}
+#sticker-grid button {margin:0;background:#eef3f4;color:#193945;border:1px solid #a9b9bd;padding:9px}
+#sticker-grid button[aria-pressed=true] {background:#11777e;color:white}
+#print-scope,#print-mode {width:100%;padding:12px;font:inherit;border:1px solid #a9b9bd;border-radius:8px}
 </style></head>
 <body>
     <main>
         <header>
-        <h1>Yarrie Kitchen</h1>Sandwich & Grab & Go labels · LABL1002 · 16 per A4 · FINAL V8 (G/G)</header>
+        <h1>Yarrie Kitchen</h1>Sandwich & Grab & Go labels · LABL1002 · 16 per A4 · EX V2 (G/G)</header>
         <section>
             <label for="made">Prepared on</label>
             <input id="made" type="date">
@@ -156,15 +160,23 @@ a
                 <button type="button" id="reuseBatchBtn" style="background:#315c72">LOAD AS NEW BATCH (REFRESH DATES)</button>
                 <p class="hint" id="batchStatus">Stores up to 14 daily batches on this device. Saving the same date replaces that day; a 15th day replaces the oldest. Loading as new refreshes dates. Verify allergens before printing.</p>
             </div>
-            <p id="count" class="hint">
+            <label for="print-scope">Which labels to print?</label>
+<select id="print-scope"><option value="all">All labels</option><option value="sandwich">Sandwich only</option><option value="grab">Grab &amp; Go only</option></select>
+<label for="print-mode">Sticker positions</label>
+<select id="print-mode"><option value="sequential">Sequential — full sheets</option><option value="manual">Manual — partially used sheet</option></select>
+<div id="manual-controls" hidden>
+<p class="hint">Select available stickers on your first sheet, top to bottom, left to right. Any remaining labels print on fresh sheets. Select no more positions than labels.</p>
+<div id="sticker-grid"></div><button type="button" id="select-all">SELECT ALL</button><button type="button" id="clear-selection">CLEAR SELECTION</button>
+</div>
+<p id="count" class="hint">
             </p>
-            <button id="generate">DOWNLOAD SANDWICH LABELS PDF</button>
+            <button id="generate">DOWNLOAD SELECTED LABELS PDF</button>
             <p id="status" role="status">PDF prints at exact A4 size. Check on plain paper first.</p>
-            <button type="button" id="print-again" hidden>PRINT SANDWICH LABELS AGAIN</button>
+            <button type="button" id="print-again" hidden>PRINT GENERATED LABELS AGAIN</button>
             <a id="download" hidden download="Yarrie_Mixed_Sandwich_Labels.pdf">Download PDF again</a>
             <div style="margin-top:18px;padding:14px;border:1px solid #91bd5d;border-radius:10px">
                 <h2>Crib Allergen Declaration Card</h2>
-                <p class="hint">Uses each sandwich variety once, regardless of label quantity. Check ingredients and allergen selections before printing; Advanced Allergen review required.</p>
+                <p class="hint">Uses every sandwich and Grab &amp; Go variety once, regardless of label quantity or sticker print selection. Check ingredients and allergen selections before printing; Advanced Allergen review required.</p>
                 <label for="crib-initials">Chef Initials (allergen card)</label>
                 <input id="crib-initials" type="text" maxlength="5" value="NM" placeholder="e.g. NM">
                 <label for="crib-prepared-by" style="display:block;margin-top:12px">Prepared by (allergen card)</label>
@@ -189,7 +201,7 @@ a
         <p id="save-status" role="status" style="max-width:720px;margin:0 auto;padding:0 16px;color:#a03c32">
         </p>
     </main>
-<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script><script>
+<script src="https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script><script src="sticker-selection.js"></script><script src="label-print-options.js"></script><script>
 
 // ===== Embedded sandwich PDF template =====
 const MASTER =
@@ -5274,7 +5286,12 @@ function saveDraft(){
  try{localStorage.setItem(SAVE_KEY,JSON.stringify(draft));}
  catch(err){document.getElementById('save-status').textContent='Unable to save on this device. Keep this page open and check Safari storage settings.';}
 }
-function updateCount(){const n=[...document.querySelectorAll('.vqty')].reduce((v,e)=>v+(Number(e.value)||0),0);document.getElementById('count').textContent=`${n} labels · ${Math.max(1,Math.ceil(n/16))} A4 sheet${Math.ceil(n/16)===1?'':'s'} · ${n%16===0?0:16-n%16} unused on last sheet`;document.getElementById('count').style.color=n>0?'#147d82':'';saveDraft()}
+const printOptions = createLabelPrintOptions(allCards);
+function updateCount()
+{
+    printOptions.refresh();
+    saveDraft();
+}
 document.getElementById('add').onclick=()=>addVariety('',1,[],'sandwich');
 document.getElementById('add-grab').onclick=()=>addVariety('',1,[],'grab');
 
@@ -5315,12 +5332,12 @@ function fromBase64(s){let binary=atob(s),bytes=new Uint8Array(binary.length);fo
 let lastUrl=null;
 async function generate(){let status=document.getElementById('status'),button=document.getElementById('generate');try{
 button.disabled=true;status.textContent='Creating A4 PDF…';if(!window.PDFLib)throw new Error('PDF library could not load. Please check internet connection.');
-const entries=[];for(const card of allCards()){const name0=card.querySelector('.vname').value.trim(),qty=Number(card.querySelector('.vqty').value),useBy=card.querySelector('.vdate').value,type=card.dataset.type,allergens=[...card.querySelectorAll('.checks input:checked')].map(x=>x.value);if(!name0)throw new Error('Enter every product name');if(!useBy)throw new Error('Enter each use-by date');if(!Number.isInteger(qty)||qty<1||qty>500)throw new Error('Each quantity must be 1–500');if(allergens.length>6)throw new Error('Maximum six allergens per sandwich');for(let k=0;k<qty;k++)entries.push({name:type==='grab'?'G/G '+name0:'S/W '+name0,allergens,useBy})}if(!entries.length||entries.length>500)throw new Error('Total quantity must be 1–500');
+const selectedScope=printOptions.scope();const entries=[];for(const card of printOptions.cards()){const name0=card.querySelector('.vname').value.trim(),qty=Number(card.querySelector('.vqty').value),useBy=card.querySelector('.vdate').value,type=card.dataset.type,allergens=[...card.querySelectorAll('.checks input:checked')].map(x=>x.value);if(!name0)throw new Error('Enter every product name');if(!useBy)throw new Error('Enter each use-by date');if(!Number.isInteger(qty)||qty<1||qty>500)throw new Error('Each quantity must be 1–500');if(allergens.length>6)throw new Error('Maximum six allergens per sandwich');for(let k=0;k<qty;k++)entries.push({name:type==='grab'?'G/G '+name0:'S/W '+name0,allergens,useBy})}if(!entries.length||entries.length>500)throw new Error('Total quantity must be 1–500');
 const made=document.getElementById('made').value;if(!made)throw new Error('Select prepared date');
-const {PDFDocument,StandardFonts,rgb}=PDFLib;const templateBytes=fromBase64(MASTER);const doc=await PDFDocument.load(templateBytes);const templateDoc=await PDFDocument.load(templateBytes);const sheetCount=Math.ceil(entries.length/16);for(let sheet=1;sheet<sheetCount;sheet++){const [copied]=await doc.copyPages(templateDoc,[0]);doc.addPage(copied)}const font=await doc.embedFont(StandardFonts.Helvetica),bold=await doc.embedFont(StandardFonts.HelveticaBold);
+const positions=printOptions.positions(entries.length);const {PDFDocument,StandardFonts,rgb}=PDFLib;const templateBytes=fromBase64(MASTER);const doc=await PDFDocument.load(templateBytes);const templateDoc=await PDFDocument.load(templateBytes);const sheetCount=positions.length;for(let sheet=1;sheet<sheetCount;sheet++){const [copied]=await doc.copyPages(templateDoc,[0]);doc.addPage(copied)}const font=await doc.embedFont(StandardFonts.Helvetica),bold=await doc.embedFont(StandardFonts.HelveticaBold);
 function center(page,H,t,x,y,w,size,f,underline){let sz=size;while(f.widthOfTextAtSize(t,sz)>w-3&&sz>4)sz-=.2;const tw=f.widthOfTextAtSize(t,sz);const xx=x+(w-tw)/2;page.drawText(t,{x:xx,y:H-y-sz,size:sz,font:f,color:rgb(0,0,0)});if(underline)page.drawLine({start:{x:xx,y:H-y-sz-4},end:{x:xx+tw,y:H-y-sz-4},thickness:.55,color:rgb(0,0,0)})}
-for(let sheet=0;sheet<sheetCount;sheet++){const page=doc.getPages()[sheet],H=page.getHeight();for(let i=0;i<16;i++){const entryIndex=sheet*16+i;const col=i%2,row=Math.floor(i/2),dx=col*(row===0?288.4:281.5),dy=row*96;
-if(entryIndex>=entries.length){page.drawRectangle({x:dx+9,y:H-(dy+126),width:277,height:93,color:rgb(1,1,1)});continue;}
+for(let sheet=0;sheet<sheetCount;sheet++){const page=doc.getPages()[sheet],H=page.getHeight();for(let i=0;i<16;i++){const entryIndex=positions[sheet][i];const col=i%2,row=Math.floor(i/2),dx=col*(row===0?288.4:281.5),dy=row*96;
+if(entryIndex===null){page.drawRectangle({x:dx+9,y:H-(dy+126),width:277,height:93,color:rgb(1,1,1)});continue;}
 const {name,allergens,useBy}=entries[entryIndex];const date=useBy.split('-').reverse().join('/').replace(/\/(\d{4})$/,(_,year)=>'/'+year.slice(-2));
 // Mask the two original template rules before drawing the replacement text.
 page.drawRectangle({x:dx+76,y:H-(dy+77),width:146,height:27,color:rgb(1,1,1)});
@@ -5347,7 +5364,7 @@ page.drawLine({start:{x:dx+85,y:H-(dy+60)},end:{x:dx+210,y:H-(dy+60)},thickness:
 center(page,H,'USE BY DATE- '+date,dx+44,dy+63,210,10,bold,false);
 const cx=[47.35,86.75,126.7,167,206.3,246.3];for(let j=0;j<6;j++){if(allergens[j])center(page,H,allergens[j],dx+cx[j]-20,dy+84.3,40,6.7,font,false)}
 }}
-const pdf=await doc.save();if(lastUrl)URL.revokeObjectURL(lastUrl);lastUrl=URL.createObjectURL(new Blob([pdf],{type:'application/pdf'}));let a=document.getElementById('download');a.href=lastUrl;a.download='Yarrie_Sandwich_Labels_'+document.getElementById('made').value+'.pdf';a.hidden=false;document.getElementById('preview').src=lastUrl;document.getElementById('print-again').hidden=false;a.click();status.textContent=sheetCount+' A4 sheet(s) generated. Download requested: '+a.download+'. If Safari opens a preview, use Share → Save to Files.';
+const pdf=await doc.save();if(lastUrl)URL.revokeObjectURL(lastUrl);lastUrl=URL.createObjectURL(new Blob([pdf],{type:'application/pdf'}));let a=document.getElementById('download');a.href=lastUrl;a.download='Yarrie_'+selectedScope+'_Labels_'+document.getElementById('made').value+'.pdf';a.hidden=false;document.getElementById('preview').src=lastUrl;document.getElementById('print-again').hidden=false;a.click();status.textContent=sheetCount+' A4 sheet(s) generated. Download requested: '+a.download+'. If Safari opens a preview, use Share → Save to Files.';
 }catch(e){status.textContent='Error: '+e.message}finally{button.disabled=false}}
 document.getElementById('generate').addEventListener('click',generate);
 
